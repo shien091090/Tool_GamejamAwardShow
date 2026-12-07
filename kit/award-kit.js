@@ -186,9 +186,9 @@ const card = (p, ach) => {
 };
 
 /* ---------- 一次播放的 kit 物件 ---------- */
-let timers = [], finished = false, onEnded = () => {};
+let timers = [], finished = false, onEnded = () => {}, playToken = 0;
 const later = (ms, fn) => { timers.push(setTimeout(fn, T(ms))); };
-const makeKit = data => ({
+const makeKit = (data, tok) => ({
   A, h, C, at, inn, out, stp, fitW, stars, burst, popIn, layout, card, EZ, POP, later,
   speed: SPEED,
   cue: audio.cue,
@@ -197,7 +197,7 @@ const makeKit = data => ({
     if (data.teamImg) { const e = document.createElement('img'); e.src = data.teamImg; e.alt = data.team || ''; p.appendChild(e); return e; }
     return h(p, 'noart', data.team || '');
   },
-  ended: (ms = 0) => later(ms, () => { if (finished) return; finished = true; AwardKit.done = true; onEnded(); }),
+  ended: (ms = 0) => later(ms, () => { if (tok !== playToken || finished) return; finished = true; AwardKit.done = true; onEnded(); }),
 });
 
 const normData = d => {
@@ -214,6 +214,7 @@ const demoData = n => {
           allAchievements: all, total: all.length, vol: AU.vol, muted: AU.muted};
 };
 
+let fontReady = Promise.resolve();
 const loadCss = () => new Promise(res => {
   const l = document.createElement('link');
   l.rel = 'stylesheet'; l.href = KIT + 'award-kit.css';
@@ -221,6 +222,8 @@ const loadCss = () => new Promise(res => {
   document.head.appendChild(l);
   const f = document.createElement('link');   // 字型: 不等待, 離線時退回系統字型
   f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap';
+  fontReady = new Promise(r => { f.onload = f.onerror = () => r(); })
+    .then(() => document.fonts.load('700 1em "Noto Sans TC"')).catch(() => {});
   document.head.appendChild(f);
 });
 const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
@@ -239,14 +242,16 @@ const run = play => {
 
     const start = raw => {
       const data = normData(raw);
+      const tok = ++playToken;   // 每次播放一個 token, 舊的 ended/排程不能結束新的一次
       timers.forEach(clearTimeout); timers = [];
       clearCues();
+      if (AU.mus) stopMusic(.3);   // 重播/換組: 先停掉上一次的音樂, 沒有 anim.json 的 music 時才不會殘留
       stageEl.getAnimations({subtree: true}).forEach(a => a.cancel());
       stageEl.innerHTML = '';
       finished = false; AwardKit.done = false;
       if (typeof data.vol === 'number') audio.setVol(data.vol);
       if (data.muted != null) audio.mute(!!data.muted);
-      const sc = h(stageEl, 'sc'), kit = makeKit(data);
+      const sc = h(stageEl, 'sc'), kit = makeKit(data, tok);
       AwardKit._kit = kit;
       if (meta.music) audio.music(meta.music);
       try { play(sc, data, kit); } catch (e) { console.error('動畫執行錯誤', e); kit.ended(0); }
@@ -262,6 +267,7 @@ const run = play => {
         else if (m.type === 'setvol') audio.setVol(m.vol);
         else if (m.type === 'mute') audio.mute(m.on);
       });
+      await withTimeout(fontReady, 1500);   // 等字型, fitW/layout 才量得到正確寬度
       window.parent.postMessage({type: 'ready'}, '*');
       return;
     }
@@ -289,5 +295,5 @@ const run = play => {
   })().catch(e => console.error('award-kit 啟動失敗', e));
 };
 
-window.AwardKit = {run, audio, done: false, _kit: makeKit(normData({}))};
+window.AwardKit = {run, audio, done: false, _kit: makeKit(normData({}), 0)};
 })();
