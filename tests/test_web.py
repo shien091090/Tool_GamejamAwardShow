@@ -130,6 +130,7 @@ class WebTest(unittest.TestCase):
             self.assertTrue(chunk, "SSE connection closed before hello")
             buf += chunk
         self.assertEqual(self.srv.app.clients("stage"), 1)
+        self.assertEqual(self.req("GET", "/api/state")[1]["stageClients"], 1)  # 控制台顯示投影連線數用
         st, res = self.req("POST", "/api/cmd", {"cmd": "play", "g": "g1"})
         self.assertEqual((st, res), (200, {"clients": 1}))
         while b"data:" not in buf:

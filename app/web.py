@@ -232,7 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 event = None
         self.send_json({"events": ev.list_events(app.events_dir), "current": app.current,
-                        "event": event, "anims": list_anims(app.anims_dir)})
+                        "event": event, "anims": list_anims(app.anims_dir),
+                        "stageClients": app.clients("stage")})
 
     def api_new(self, body):
         name = body.get("name")
