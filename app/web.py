@@ -2,6 +2,7 @@
 import json
 import mimetypes
 import queue
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +27,12 @@ class BadRequest(Exception):
 
 class AwardServer(ThreadingHTTPServer):
     allow_reuse_address = False
+
+    def handle_error(self, request, client_address):
+        # 瀏覽器關閉時閒置的 keep-alive 連線被重置是正常的, 不印 traceback
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
 
 class App:

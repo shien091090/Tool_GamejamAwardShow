@@ -66,7 +66,16 @@ class Headless:
             self.conn = WSConn(page["webSocketDebuggerUrl"])
             self.conn.call("Runtime.enable")
             self.conn.call("Page.enable")
-        self.conn.call("Page.navigate", {"url": url})
+        with self.conn._cond:
+            start = len(self.conn.events)
+        r = self.conn.call("Page.navigate", {"url": url})
+        if r.get("errorText"):
+            raise RuntimeError(f"navigate failed: {r['errorText']}")
+        if r.get("loaderId"):
+            # 跨文件導覽: 等「這次」導覽之後的 load 事件, 避免舊頁面已是 complete 就提早返回
+            with self.conn._cond:
+                self.conn._cond.wait_for(lambda: any(e.get("method") == "Page.loadEventFired"
+                                                     for e in self.conn.events[start:]), 15)
         self.wait("document.readyState === 'complete' && location.href !== 'about:blank'", 15)
 
     def eval(self, js, timeout=10):

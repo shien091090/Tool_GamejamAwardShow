@@ -32,5 +32,26 @@ class BrowserTest(unittest.TestCase):
                 srv.server_close()
 
 
+    def test_second_open_waits_for_new_document(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "console").mkdir()
+            (root / "console" / "a.html").write_text("<title>a</title>", encoding="utf-8")
+            (root / "console" / "b.html").write_text("<title>b</title>", encoding="utf-8")
+            srv = make_server(root, 0)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+            try:
+                with Headless() as h:
+                    for _ in range(3):
+                        for name in ("a", "b"):
+                            h.eval("window.__old = 1") if h.conn else None
+                            h.open(f"http://127.0.0.1:{port}/console/{name}.html")
+                            self.assertEqual(h.eval("[document.title, window.__old || 0]"), [name, 0])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

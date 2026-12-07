@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><title>probe</title></head>
+<body>
+<script src="../../kit/award-kit.js"></script>
+<script>
+AwardKit.run((stage, data, kit) => {
+  window.__n = data.achievements.length;
+  data.achievements.forEach((a, i) => { const c = kit.at(kit.card(stage, a), 10 + i * 6, 50); c.classList.add('c'); c.style.width = '4em'; });
+  kit.ended(100);
+});
+</script>
+</body>
+</html>

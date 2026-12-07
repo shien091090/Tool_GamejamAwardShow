@@ -1,0 +1,43 @@
+{
+  "music": {
+    "standby": {
+      "file": "music/standby.ogg",
+      "vol": 0.4,
+      "start": 0
+    }
+  },
+  "sfx": {
+    "start": {
+      "file": "sfx/start.ogg",
+      "vol": 0.8,
+      "offset": 0
+    },
+    "name": {
+      "file": "sfx/name.ogg",
+      "vol": 0.75,
+      "offset": 0
+    },
+    "unlock": {
+      "file": "sfx/unlock.ogg",
+      "vol": 0.6,
+      "offset": 0,
+      "variants": [
+        "sfx/unlock_01.ogg",
+        "sfx/unlock_02.ogg",
+        "sfx/unlock_03.ogg",
+        "sfx/unlock_04.ogg",
+        "sfx/unlock_05.ogg",
+        "sfx/unlock_06.ogg",
+        "sfx/unlock_07.ogg",
+        "sfx/unlock_08.ogg",
+        "sfx/unlock_09.ogg",
+        "sfx/unlock_10.ogg"
+      ]
+    },
+    "finale": {
+      "file": "sfx/finale.ogg",
+      "vol": 0.8,
+      "offset": 0
+    }
+  }
+}
