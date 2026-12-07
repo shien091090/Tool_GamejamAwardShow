@@ -80,6 +80,38 @@ class WebTest(unittest.TestCase):
         finally:
             srv2.server_close()
 
+    def test_no_settings_and_no_events_current_none(self):
+        _, state = self.req("GET", "/api/state")
+        self.assertIsNone(state["current"])
+        self.assertIsNone(state["event"])
+
+    def test_no_settings_falls_back_to_newest_event(self):
+        import os
+        for n in ("舊的", "新的"):
+            self.req("POST", "/api/event/new", {"name": n})
+        base = self.root / "events"
+        os.utime(base / "舊的" / "event.json", (1000, 1000))
+        os.utime(base / "新的" / "event.json", (2000, 2000))
+        (self.root / "settings.json").unlink()
+        srv2 = make_server(self.root, 0)
+        try:
+            self.assertEqual(srv2.app.current, "新的")
+        finally:
+            srv2.server_close()
+
+    def test_cross_origin_post_rejected(self):
+        self.req("POST", "/api/event/new", {"name": "E"})
+        ev = {"title": "原本", "achievements": [], "groups": []}
+        self.assertEqual(self.req("POST", "/api/event/save", ev)[0], 200)
+        bad = dict(ev, title="被改")
+        st, _ = self.req("POST", "/api/event/save", bad, {"Origin": "http://evil.example"})
+        self.assertEqual(st, 403)
+        _, state = self.req("GET", "/api/state")
+        self.assertEqual(state["event"]["title"], "原本")
+        ok = dict(ev, title="正常")
+        for o in (f"http://127.0.0.1:{self.port}", f"http://localhost:{self.port}"):
+            self.assertEqual(self.req("POST", "/api/event/save", ok, {"Origin": o})[0], 200)
+
     def test_new_rejects_bad_name(self):
         self.assertEqual(self.req("POST", "/api/event/new", {"name": "../x"})[0], 400)
         self.assertEqual(self.req("POST", "/api/event/new", {"name": "dup"})[0], 200)

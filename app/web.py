@@ -51,10 +51,11 @@ class App:
         try:
             name = json.loads(self.settings_path.read_text(encoding="utf-8")).get("current")
         except (OSError, ValueError, AttributeError):
-            return None
+            name = None
         if isinstance(name, str) and ev.valid_name(name) and (self.events_dir / name / ev.EVENT_FILE).is_file():
             return name
-        return None
+        events = ev.list_events(self.events_dir)   # 沒有有效的上次活動: 用最近修改的
+        return events[0] if events else None
 
     def set_current(self, name):
         self.current = name
@@ -210,6 +211,11 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         u = urlsplit(self.path)
         path = u.path
+        origin = self.headers.get("Origin")
+        if origin is not None:
+            port = self.server.server_address[1]
+            if origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+                return self.err(403, "forbidden origin")
         if path == "/api/upload":
             return self.api_upload(parse_qs(u.query))
         body = self.read_json()
@@ -247,6 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         except (FileNotFoundError, ValueError):
             return self.err(404, "copyFrom not found")
         self.app.set_current(name)
+        self.app.broadcast("stage", {"cmd": "refresh"})
         self.send_json({"ok": True})
 
     def api_open(self, body):
@@ -254,6 +261,7 @@ class Handler(BaseHTTPRequestHandler):
         if not ev.valid_name(name) or not (self.app.events_dir / name / ev.EVENT_FILE).is_file():
             return self.err(404, "not found")
         self.app.set_current(name)
+        self.app.broadcast("stage", {"cmd": "refresh"})
         self.send_json({"ok": True})
 
     def api_save(self, body):

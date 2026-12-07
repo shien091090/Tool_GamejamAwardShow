@@ -40,7 +40,14 @@ def list_events(root) -> list[str]:
 def _write_json(path: Path, data: dict) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    for i in range(10):   # Windows: 別的請求剛好正在讀目標檔時 replace 會被拒, 稍等重試
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 9:
+                raise
+            time.sleep(0.05)
 
 
 def new_event(root, name, copy_from=None) -> dict:

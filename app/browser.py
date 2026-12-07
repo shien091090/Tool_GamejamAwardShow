@@ -177,7 +177,25 @@ def _launch(profile, url, extra):
     return subprocess.Popen(args)
 
 
+def activate_existing_stage() -> bool:
+    """DevTools 埠上已有投影頁就把它切到前景並回傳 True; 連不上或沒有投影頁回傳 False。"""
+    try:
+        tabs = devtools_json(DEBUG_PORT, "/json/list")
+        page = next((t for t in tabs if t.get("type") == "page" and "/stage/" in t.get("url", "")), None)
+        if not page:
+            return False
+        try:
+            devtools_json(DEBUG_PORT, "/json/activate/" + page["id"])
+        except Exception:
+            pass   # 切前景失敗不影響「已開著」的判斷
+        return True
+    except Exception:
+        return False
+
+
 def open_stage(url) -> str:
+    if activate_existing_stage():
+        return "投影網頁已開著"
     second = next((m for m in monitors() if not m[4]), None)
     if not CHROME.exists():
         import webbrowser

@@ -3,6 +3,9 @@ import threading
 import unittest
 from pathlib import Path
 
+from unittest import mock
+
+from app import browser
 from app.web import make_server
 from tests.chrome import Headless
 
@@ -55,3 +58,31 @@ class BrowserTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenStageDecisionTest(unittest.TestCase):
+    def test_existing_stage_page_is_activated_not_relaunched(self):
+        calls = []
+
+        def fake(port, path):
+            calls.append(path)
+            if path == "/json/list":
+                return [{"id": "X1", "type": "page", "url": "http://127.0.0.1:8791/stage/"}]
+            raise ValueError("activate 回傳純文字")
+
+        with mock.patch.object(browser, "devtools_json", fake), mock.patch.object(browser, "_launch") as launch:
+            self.assertEqual(browser.open_stage("http://127.0.0.1:8791/stage/"), "投影網頁已開著")
+        launch.assert_not_called()
+        self.assertIn("/json/activate/X1", calls)
+
+    def test_launches_when_unreachable_or_no_stage_page(self):
+        def down(port, path):
+            raise OSError("refused")
+
+        def other(port, path):
+            return [{"id": "C", "type": "page", "url": "http://127.0.0.1:8791/console/"}]
+
+        for fake in (down, other):
+            with mock.patch.object(browser, "devtools_json", fake), mock.patch.object(browser, "_launch") as launch,                     mock.patch.object(browser, "monitors", return_value=[]):
+                browser.open_stage("http://127.0.0.1:8791/stage/")
+            launch.assert_called_once()

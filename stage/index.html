@@ -131,6 +131,7 @@ const setVol = v => { const x = parseFloat(v); if (!isFinite(x)) return; vol = M
 const command = m => {
   if (m.cmd === 'play') { if (m.g != null) play(m.g); }
   else if (m.cmd === 'standby') standby();
+  else if (m.cmd === 'refresh') { if (!ifr) standby(); }   // 切換活動後, 待機中就重畫; 播放中不打斷
   else if (m.cmd === 'mute') setMute(m.on);
   else if (m.cmd === 'setvol') setVol(m.v);
 };

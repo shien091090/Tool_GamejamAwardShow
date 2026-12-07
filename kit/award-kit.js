@@ -34,7 +34,7 @@ const decode = async url => {
   } catch (e) { console.warn('音檔讀取失敗', url, e && e.message); return null; }
 };
 // 一個 sound.json = 一個 bank; 檔案路徑相對於該 sound.json
-const loadBank = async url => {
+const loadBank = async (url, keep) => {
   let cfg;
   try {
     const r = await fetch(url, {cache: 'no-store'});
@@ -44,7 +44,7 @@ const loadBank = async url => {
   const bank = {url, cfg, buf: {}}, jobs = [];
   for (const kind of ['sfx', 'music']) {
     for (const [name, v] of Object.entries((cfg && cfg[kind]) || {})) {
-      if (!v || !v.file) continue;
+      if (!v || !v.file || (keep && !keep(kind, name))) continue;
       const files = [[`${kind}.${name}`, v.file]];
       if (kind === 'sfx' && Array.isArray(v.variants)) v.variants.forEach((f, i) => files.push([`${kind}.${name}#${i}`, f]));
       for (const [key, f] of files) jobs.push(decode(new URL(f, url).href).then(b => { if (b) bank.buf[key] = b; }));
@@ -117,9 +117,10 @@ const clearCues = () => {
 };
 const audio = {
   // 載入多個 sound.json, 陣列順序 = 查找優先順序; 檔案缺漏只 warn, 永不 reject
-  init: async (urls = []) => {
+  // keep(kind, name) 可選: 回傳 false 的條目不解碼(動畫 iframe 只需要自己用到的音樂)
+  init: async (urls = [], keep) => {
     if (!ensureCtx()) return;
-    const banks = await Promise.all(urls.map(u => loadBank(new URL(u, location.href).href)));
+    const banks = await Promise.all(urls.map(u => loadBank(new URL(u, location.href).href, keep)));
     AU.banks = banks.filter(Boolean);
     applyVol();
     if (AU.want) music(AU.want);
@@ -238,7 +239,9 @@ const run = play => {
     const stageEl = h(wrap, ''); stageEl.id = 'stage';
     let meta = {};
     try { const r = await fetch('anim.json', {cache: 'no-store'}); if (r.ok) meta = (await r.json()) || {}; } catch (e) { /* 沒有 anim.json 也能跑 */ }
-    await withTimeout(audio.init([new URL('audio/sound.json', location.href).href, KIT + 'audio/sound.json']), 8000);
+    // iframe 模式: 只解碼音效與 anim.json 指定的音樂, 待機音樂是外殼的事, 不重複解碼
+    const keep = window.parent !== window ? (kind, name) => kind === 'sfx' || name === meta.music : null;
+    await withTimeout(audio.init([new URL('audio/sound.json', location.href).href, KIT + 'audio/sound.json'], keep), 8000);
 
     const start = raw => {
       const data = normData(raw);
@@ -298,5 +301,5 @@ const run = play => {
   })().catch(e => console.error('award-kit 啟動失敗', e));
 };
 
-window.AwardKit = {run, audio, done: false, _kit: makeKit(normData({}), 0)};
+window.AwardKit = {run, audio, done: false, _decodedKeys: () => AU.banks.flatMap(b => Object.keys(b.buf)), _kit: makeKit(normData({}), 0)};
 })();

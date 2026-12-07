@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 import threading
@@ -58,6 +59,19 @@ class KitTest(unittest.TestCase):
         self.assertEqual(h.eval(f"{f}.__n"), 0)
         self.assertEqual(h.eval(f"{f}.document.querySelectorAll('.ach-card').length"), 0)
         self.assertEqual(h.console_errors(), [])
+
+    def test_iframe_mode_does_not_decode_standby_music(self):
+        h = self.h
+        h.open(f"{self.base}/anims/host.html")
+        self.assertTrue(h.wait("window.__ended === true", 10))
+        keys = h.eval("JSON.stringify(document.getElementById('f').contentWindow.AwardKit._decodedKeys())")
+        keys = json.loads(keys)
+        self.assertNotIn("music.standby", keys)
+        self.assertTrue(any(k.startswith("sfx.") for k in keys), keys)
+        # 示範模式仍解碼全部(含待機音樂)
+        h.open(f"{self.base}/anims/probe/index.html")
+        self.assertTrue(h.wait("window.AwardKit.done === true", 10))
+        self.assertTrue(h.wait("AwardKit._decodedKeys().includes('music.standby')", 10))
 
     def test_layout_many(self):
         h = self.h

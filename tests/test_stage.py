@@ -64,6 +64,19 @@ class StageTest(unittest.TestCase):
         self.assertEqual(self.h.eval("document.querySelectorAll('.ach-card').length"), 2)
         self.assertEqual(self.h.console_errors(), [])
 
+    def test_open_other_event_refreshes_standby(self):
+        self.open_stage()
+        self.assertIn("測試頒獎典禮", self.h.eval("document.body.innerText"))
+        self.post("/api/event/new", {"name": "另一場"})
+        self.post("/api/event/save", {"title": "另一場的標題", "vol": 0.5, "achievements": [], "groups": []})
+        try:
+            self.post("/api/event/open", {"name": "演示"})
+            self.assertTrue(self.h.wait("document.body.innerText.includes('測試頒獎典禮')", 10))
+            self.post("/api/event/open", {"name": "另一場"})
+            self.assertTrue(self.h.wait("document.body.innerText.includes('另一場的標題')", 10))
+        finally:
+            self.post("/api/event/open", {"name": "演示"})
+
     def test_play_and_count(self):
         h = self.h
         self.open_stage()
