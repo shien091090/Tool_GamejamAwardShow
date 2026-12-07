@@ -55,8 +55,10 @@ class EventsTest(unittest.TestCase):
         events.new_event(self.root, "A")
         time.sleep(0.05)
         events.new_event(self.root, "B")
-        events.save_event(self.root, "B", events.load_event(self.root, "B"))
-        self.assertEqual(events.list_events(self.root)[0], "B")
+        self.assertEqual(events.list_events(self.root), ["B", "A"])
+        time.sleep(0.05)
+        events.save_event(self.root, "A", events.load_event(self.root, "A"))
+        self.assertEqual(events.list_events(self.root), ["A", "B"])
 
 
 if __name__ == "__main__":

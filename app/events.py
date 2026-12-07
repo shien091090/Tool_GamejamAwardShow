@@ -11,7 +11,7 @@ from pathlib import Path
 EVENT_FILE = "event.json"
 ASSET_DIR = "assets"
 ALLOWED_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-_BAD_CHARS = set('/\:*?"<>|')
+_BAD_CHARS = set('/\\:*?"<>|')
 
 
 def valid_name(name: str) -> bool:
@@ -54,8 +54,15 @@ def new_event(root, name, copy_from=None) -> dict:
         src = _dir(root, copy_from)
         data = load_event(root, copy_from)
         (target / ASSET_DIR).mkdir(parents=True)
-        if (src / ASSET_DIR).is_dir():
-            shutil.copytree(src / ASSET_DIR, target / ASSET_DIR, dirs_exist_ok=True)
+        try:
+            if (src / ASSET_DIR).is_dir():
+                shutil.copytree(src / ASSET_DIR, target / ASSET_DIR, dirs_exist_ok=True)
+            data = normalize(data)
+            _write_json(target / EVENT_FILE, data)
+        except BaseException:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+        return data
     data = normalize(data)
     _write_json(target / EVENT_FILE, data)
     return data
