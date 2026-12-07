@@ -6,6 +6,7 @@
 """
 import functools
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -58,13 +59,22 @@ class Renderer:
         self.srv = _Server(("127.0.0.1", 0), handler)
         threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.srv.server_address[1]}/render_cards.html"
-        self.h = Headless().__enter__()
+        try:
+            self.h = Headless().__enter__()
+        except BaseException:
+            self._stop_server()
+            raise
         return self
 
-    def __exit__(self, *exc):
-        self.h.__exit__(None, None, None)
+    def _stop_server(self):
         self.srv.shutdown()
         self.srv.server_close()
+
+    def __exit__(self, *exc):
+        try:
+            self.h.__exit__(None, None, None)
+        finally:
+            self._stop_server()
 
     def render(self, path, size=(512, 512), **params):
         h = self.h
@@ -94,37 +104,61 @@ def _team_img(src_dir, img):
     return p if p.is_file() else None
 
 
+def _build(src_dir, settings, root, name) -> dict:
+    """在 root 下建立全新的活動 name(root 為暫存區)。"""
+    ev.new_event(root, name)
+    achs = []
+    with tempfile.TemporaryDirectory() as tmp, Renderer() as r:
+        for i, (n, color, icon) in enumerate(ALL):
+            aid = f"a{i + 1}"
+            png = Path(tmp) / f"{aid}.png"
+            r.render(png, name=n, color=color, icon=icon)
+            achs.append({"id": aid, "name": n,
+                         "card": ev.save_asset(root, name, "card", aid, "card.png", png.read_bytes())})
+    groups = []
+    for gi, g in enumerate(settings.get("groups") or []):
+        gid = f"g{gi + 1}"
+        img = _team_img(src_dir, g.get("img"))
+        rel = ev.save_asset(root, name, "team", gid, img.name, img.read_bytes()) if img else ""
+        if g.get("img") and not img:
+            print(f"警告: 找不到 {g.get('name')} 的形象圖 {g.get('img')}", file=sys.stderr)
+        groups.append({"id": gid, "name": g.get("name", ""), "img": rel, "anim": ANIMS[gi % len(ANIMS)],
+                       "ach": [f"a{i + 1}" for i in pick_ach(g.get("ach") or []) if 0 <= i < len(ALL)]})
+    data = {"title": settings.get("title", name), "vol": settings.get("vol", 0.8),
+            "achievements": achs, "groups": groups}
+    return ev.save_event(root, name, data)
+
+
 def migrate(src_dir, events_root, name="第二屆", force=False) -> dict:
+    """遷移成活動 name。先在暫存區建好, 成功才換上; 失敗時既有活動原封不動。
+
+    活動已存在且 force=False → FileExistsError; 名稱不合法 → ValueError(動任何檔案之前)。
+    """
+    if not ev.valid_name(name):
+        raise ValueError(f"invalid event name: {name!r}")
     src_dir, events_root = Path(src_dir), Path(events_root)
-    settings = json.loads((src_dir / "settings.json").read_text(encoding="utf-8"))
     target = events_root / name
-    if force and target.exists():
-        shutil.rmtree(target)
-    ev.new_event(events_root, name)  # 已存在 → FileExistsError, 絕不覆蓋
+    if target.exists() and not force:
+        raise FileExistsError(name)
+    settings = json.loads((src_dir / "settings.json").read_text(encoding="utf-8"))
+    events_root.mkdir(parents=True, exist_ok=True)
+    # 暫存區放在 events_root 底下(同一磁碟才能 rename), 名稱以 . 開頭且本身沒有 event.json, 不會被列成活動
+    staging = Path(tempfile.mkdtemp(prefix=".migrate-", dir=events_root))
     try:
-        achs = []
-        with tempfile.TemporaryDirectory() as tmp, Renderer() as r:
-            for i, (n, color, icon) in enumerate(ALL):
-                aid = f"a{i + 1}"
-                png = Path(tmp) / f"{aid}.png"
-                r.render(png, name=n, color=color, icon=icon)
-                achs.append({"id": aid, "name": n,
-                             "card": ev.save_asset(events_root, name, "card", aid, "card.png", png.read_bytes())})
-        groups = []
-        for gi, g in enumerate(settings.get("groups") or []):
-            gid = f"g{gi + 1}"
-            img = _team_img(src_dir, g.get("img"))
-            rel = ev.save_asset(events_root, name, "team", gid, img.name, img.read_bytes()) if img else ""
-            if g.get("img") and not img:
-                print(f"警告: 找不到 {g.get('name')} 的形象圖 {g.get('img')}", file=sys.stderr)
-            groups.append({"id": gid, "name": g.get("name", ""), "img": rel, "anim": ANIMS[gi % len(ANIMS)],
-                           "ach": [f"a{i + 1}" for i in pick_ach(g.get("ach") or []) if 0 <= i < len(ALL)]})
-        data = {"title": settings.get("title", name), "vol": settings.get("vol", 0.8),
-                "achievements": achs, "groups": groups}
-        return ev.save_event(events_root, name, data)
-    except BaseException:
-        shutil.rmtree(target, ignore_errors=True)
-        raise
+        data = _build(src_dir, settings, staging, name)
+        backup = None
+        if target.exists():
+            backup = staging / ".old"
+            os.replace(target, backup)
+        try:
+            os.replace(staging / name, target)
+        except BaseException:
+            if backup is not None:
+                os.replace(backup, target)
+            raise
+        return data
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def render_demo(out_dir=REPO / "kit" / "demo"):
@@ -149,6 +183,9 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     src, name = Path(args[0]), (args[1] if len(args) > 1 else "第二屆")
+    if not ev.valid_name(name):
+        print(f"活動名「{name}」不合法(不可為 . 或 .., 不可含路徑符號, 前後不可有空白)", file=sys.stderr)
+        return 2
     root = REPO / "events"
     if not (src / "settings.json").is_file():
         print(f"找不到 {src / 'settings.json'}", file=sys.stderr)
