@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>render cards</title>
+<!-- 成就卡 / 形象圖渲染頁, 給 tools/migrate_v2.py 以 headless Chrome 截圖用。
+     成就卡: ?name=&color=&icon=<ICON key>  或  ?name=&color=&num=<文字>   → 左上 512×512
+     形象圖: ?mode=team&name=&color=                                       → 左上 800×450
+     渲染完成後 window.__ready = true。 -->
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{background:transparent;font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+#card{position:absolute;left:0;top:0;width:512px;height:512px;border-radius:36px;overflow:hidden;
+  border:10px solid var(--c);
+  background:radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--c) 22%,#14101f),#14101f 68%);
+  box-shadow:inset 0 0 46px color-mix(in srgb,var(--c) 60%,transparent),inset 0 0 0 2px #0006}
+.tile{position:absolute;left:50%;top:44px;width:236px;height:236px;margin-left:-118px;border-radius:52px;
+  background:linear-gradient(135deg,var(--c),#5b2ca0);display:grid;place-items:center;
+  box-shadow:0 0 44px color-mix(in srgb,var(--c) 55%,transparent),inset 0 -6px 0 #0003}
+.tile svg{width:62%;height:62%;filter:drop-shadow(0 3px 4px #0005)}
+.tile .num{color:#fff;font-weight:900;font-size:128px;line-height:1;text-shadow:0 4px 8px #0005}
+.ak{position:absolute;left:0;right:0;top:308px;text-align:center;color:var(--c);font-weight:900;font-size:20px;letter-spacing:.22em;
+  text-shadow:0 0 12px color-mix(in srgb,var(--c) 60%,transparent)}
+.an{position:absolute;left:28px;right:28px;top:344px;height:128px;display:grid;place-items:center;text-align:center}
+.an span{color:#fff;font-weight:900;line-height:1.15;white-space:nowrap;text-shadow:0 3px 10px #000a}
+#team{position:absolute;left:0;top:0;width:800px;height:450px;overflow:hidden;display:grid;place-items:center;
+  background:linear-gradient(135deg,#5b2ca0,var(--c));color:#fff}
+#team::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 20% 20%,#fff3,transparent 45%),
+  repeating-linear-gradient(135deg,#ffffff0d 0 24px,transparent 24px 48px)}
+#team b{position:relative;font-weight:900;font-size:110px;letter-spacing:.06em;text-shadow:0 6px 20px #0006}
+#team i{position:absolute;bottom:34px;font-style:normal;font-weight:700;font-size:26px;letter-spacing:.3em;opacity:.75}
+</style>
+</head>
+<body>
+<script>
+const sv = p => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+// 圖示搬自第二屆 web/index.html 的 ICON
+const ICON = {
+mic:sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>'),
+squig:sv('<path d="M4 18c2-8 6-12 9-12s3 4 0 7-7 2-5-3 8-6 11-2"/>'),
+rabbit:sv('<path d="M9.5 10V4a1.5 1.5 0 0 1 3 0v6M11.5 10V4a1.5 1.5 0 0 1 3 0v6"/><circle cx="12" cy="15" r="5"/>'),
+ad:sv('<rect x="3" y="4" width="18" height="11" rx="1.5"/><path d="M9 15v5M15 15v5"/><text x="12" y="12.6" text-anchor="middle" font-size="7" font-weight="900" fill="#fff" stroke="none" font-family="sans-serif">AD</text>'),
+skull:sv('<path d="M5 11a7 7 0 0 1 14 0v4h-3v4H8v-4H5z"/><circle cx="9.5" cy="11" r="1.3" fill="#fff"/><circle cx="14.5" cy="11" r="1.3" fill="#fff"/>'),
+palette:sv('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2H18a3 3 0 0 0 3-3c0-6-4-11-9-11z"/><circle cx="8" cy="10" r="1" fill="#fff"/><circle cx="12" cy="7" r="1" fill="#fff"/><circle cx="16" cy="10" r="1" fill="#fff"/>'),
+pad:sv('<path d="M6 9h12a3 3 0 0 1 3 3l1 5a2 2 0 0 1-3.5 1.5L16 16H8l-2.5 2.5A2 2 0 0 1 2 17l1-5a3 3 0 0 1 3-3z"/><path d="M7 12v3M5.5 13.5h3"/>'),
+stars:sv('<path d="M12 3l1.5 3.5 3.5.3-2.7 2.3.9 3.6L12 10.8 8.8 12.7l.9-3.6L7 6.8l3.5-.3zM6 14l1 2.2 2.3.2-1.8 1.5.6 2.3L6 19l-2.1 1.2.6-2.3-1.8-1.5 2.3-.2zM18 14l1 2.2 2.3.2-1.8 1.5.6 2.3L18 19l-2.1 1.2.6-2.3-1.8-1.5 2.3-.2z"/>'),
+flame:sv('<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-5 1-8z"/>'),
+cycle:sv('<path d="M20 12a8 8 0 0 1-14 5M4 12a8 8 0 0 1 14-5"/><path d="M18 3v4h-4M6 21v-4h4"/>')};
+
+const q = new URLSearchParams(location.search);
+const name = q.get('name') || '', color = q.get('color') || '#ffd23f';
+const el = (parent, tag, cls, text) => {
+  const e = parent.appendChild(document.createElement(tag));
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+// 名稱縮字: 先試單行由大到小, 太長才允許換兩行
+function fit(span, box) {
+  const W = box.clientWidth, H = box.clientHeight;
+  for (let fs = 96; fs >= 52; fs -= 2) {
+    span.style.fontSize = fs + 'px';
+    if (span.scrollWidth <= W) return;
+  }
+  span.style.whiteSpace = 'normal';
+  for (let fs = 72; fs >= 24; fs -= 2) {
+    span.style.fontSize = fs + 'px';
+    if (span.scrollWidth <= W && span.scrollHeight <= H) return;
+  }
+}
+
+async function render() {
+  await document.fonts.load('900 64px "Noto Sans TC"', name);
+  await document.fonts.load('700 26px "Noto Sans TC"', 'A');
+  if (q.get('mode') === 'team') {
+    const t = el(document.body, 'div');
+    t.id = 'team';
+    t.style.setProperty('--c', color);
+    el(t, 'b', '', name);
+    el(t, 'i', '', 'GAME JAM');
+  } else {
+    const c = el(document.body, 'div');
+    c.id = 'card';
+    c.style.setProperty('--c', color);
+    const tile = el(c, 'div', 'tile');
+    if (ICON[q.get('icon')]) tile.innerHTML = ICON[q.get('icon')];
+    else el(tile, 'span', 'num', q.get('num') || '★');
+    el(c, 'div', 'ak', 'ACHIEVEMENT UNLOCKED');
+    const box = el(c, 'div', 'an');
+    fit(el(box, 'span', '', name), box);
+  }
+  await document.fonts.ready;
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  window.__ready = true;
+}
+render().catch(e => { window.__error = String(e); });
+</script>
+</body>
+</html>
