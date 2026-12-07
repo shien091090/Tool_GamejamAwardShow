@@ -3,6 +3,7 @@
 const $ = s => document.querySelector(s);
 const SAVE_DELAY = 400;
 const POLL_MS = 3000;
+const OFFLINE = '連不到伺服器';
 const BAD_NAME = /[\/\\:*?"<>|]/;
 
 let S = {events: [], current: null, anims: []};  // 伺服器狀態(不含編輯中的活動)
@@ -10,7 +11,7 @@ let ev = null;          // 編輯中的活動資料
 let tab = 'groups';
 let pendingDel = null;  // {kind: 'group'|'ach', id}
 let lastPlayed = null, muted = false;
-let saveTimer = null, dirty = false, saving = Promise.resolve();
+let saveTimer = null, dirty = false, saving = Promise.resolve(true), retryDelay = 0;  // saving: 最近一次存檔是否成功
 
 // ---- 小工具 ----
 function h(tag, props, ...kids) {
@@ -64,16 +65,39 @@ function touch() {
   saveTimer = setTimeout(flush, SAVE_DELAY);
 }
 
+// 回傳 Promise<boolean>: 目前的修改是否都已存進伺服器。失敗時保留修改並以退避間隔自動重試。
 function flush() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  if (!dirty || !ev || !S.current) return saving;
+  if (!ev || !S.current) return Promise.resolve(true);
+  if (!dirty) return saving;
   dirty = false;
   const body = JSON.parse(JSON.stringify(ev));
-  saving = saving.then(() => api('/api/event/save', body))
-    .then(() => setSaveState('✓ 已自動儲存'), e => { dirty = true; setSaveState('⚠ 儲存失敗: ' + e.message, true); });
+  saving = saving.then(() => api('/api/event/save', body)).then(() => {
+    retryDelay = 0;
+    if (!dirty) setSaveState('✓ 已自動儲存');
+    return true;
+  }, e => {
+    dirty = true;
+    retryDelay = Math.min(retryDelay ? retryDelay * 2 : 2000, 15000);
+    setSaveState(`⚠ 儲存失敗: ${e.message}(${retryDelay / 1000} 秒後重試)`, true);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, retryDelay);
+    return false;
+  });
   return saving;
 }
+
+// 存到沒有未存修改為止(存檔途中又有新修改時再存一次)
+async function saveAll() {
+  for (let i = 0; i < 5; i++) {
+    if (!await flush()) return false;
+    if (!dirty) return true;
+  }
+  return !dirty;
+}
+
+const NOT_SAVED = '修改還沒有存成功';
 
 addEventListener('pagehide', () => {
   if (dirty && ev && S.current) navigator.sendBeacon('/api/event/save', new Blob([JSON.stringify(ev)], {type: 'application/json'}));
@@ -85,6 +109,8 @@ async function load() {
   ev = S.event ? JSON.parse(JSON.stringify(S.event)) : null;
   pendingDel = null;
   dirty = false;
+  clearTimeout(saveTimer);
+  retryDelay = 0;
   if (typeof S.stageClients === 'number') setConn(S.stageClients);
   setSaveState('');
   renderAll();
@@ -188,6 +214,11 @@ function renderAchs() {
   $('#achs').replaceChildren(...ev.achievements.map(achRow));
 }
 
+function refreshRow(a) {
+  const old = document.querySelector(`.arow[data-id="${CSS.escape(a.id)}"]`);
+  if (old) old.replaceWith(achRow(a, ev.achievements.indexOf(a)));
+}
+
 function achRow(a, i) {
   const row = h('div', {class: 'arow', test: 'ach-row'});
   row.dataset.id = a.id;
@@ -253,7 +284,7 @@ async function upload(kind, item, field, file) {
     item[field] = j.path;
     touch();
     say(`已上傳: ${file.name}`);
-    renderAll();
+    if (kind === 'team') refreshCard(item); else refreshRow(item);  // 只重畫這一項, 不打斷正在輸入的欄位
   } catch (e) {
     say(`上傳失敗: ${e.message}`, true);
   }
@@ -306,7 +337,8 @@ async function cmd(body) {
 }
 
 async function play(gid) {
-  await flush();  // 投影頁會讀存檔, 先把最新修改存下去
+  // 投影頁會讀存檔, 先把最新修改存下去; 存不進去就不播, 免得播到舊資料
+  if (!await saveAll()) return say(`${NOT_SAVED}, 先不播放(投影會播到舊資料), 存檔恢復後再按一次`, true);
   const g = ev && ev.groups.find(x => x.id === gid);
   if (!g) return;
   const prev = lastPlayed;
@@ -350,7 +382,7 @@ async function createEvent(e) {
   if (BAD_NAME.test(name) || name === '.' || name === '..') return err('名稱不能含有 / \\ : * ? " < > |');
   if (S.events.includes(name)) return err('已經有同名的活動');
   const copyFrom = $('#newCopy').checked && S.current ? S.current : null;
-  await flush();
+  if (!await saveAll()) return err(`${NOT_SAVED}, 先不建立新活動`);
   try {
     await api('/api/event/new', {name, copyFrom});
   } catch (x) {
@@ -365,7 +397,10 @@ async function createEvent(e) {
 async function switchEvent() {
   const name = $('#evSel').value;
   if (!name || name === S.current) return;
-  await flush();
+  if (!await saveAll()) {
+    $('#evSel').value = S.current;
+    return say(`${NOT_SAVED}, 先不切換活動; 存檔恢復後再切換`, true);
+  }
   try {
     await api('/api/event/open', {name});
   } catch (x) {
@@ -406,7 +441,11 @@ $('#btnStage').addEventListener('click', () => cmd({cmd: 'openStage'}));
 new EventSource('/api/sse?role=console');
 
 setInterval(async () => {
-  try { const st = await api('/api/state'); if (typeof st.stageClients === 'number') setConn(st.stageClients); } catch (e) { setConn(0); say('連不到伺服器', true); }
+  try {
+    const st = await api('/api/state');
+    if (typeof st.stageClients === 'number') setConn(st.stageClients);
+    if ($('#msg').textContent === OFFLINE) say('');
+  } catch (e) { setConn(0); say(OFFLINE, true); }
 }, POLL_MS);
 
 load().then(() => { window.__consoleReady = true; }, e => say(`載入失敗: ${e.message}`, true));
