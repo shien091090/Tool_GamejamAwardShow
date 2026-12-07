@@ -126,12 +126,16 @@ class WebTest(unittest.TestCase):
         s.sendall(b"GET /api/sse?role=stage HTTP/1.1\r\nHost: x\r\n\r\n")
         buf = b""
         while b": hi" not in buf:
-            buf += s.recv(4096)
+            chunk = s.recv(4096)
+            self.assertTrue(chunk, "SSE connection closed before hello")
+            buf += chunk
         self.assertEqual(self.srv.app.clients("stage"), 1)
         st, res = self.req("POST", "/api/cmd", {"cmd": "play", "g": "g1"})
         self.assertEqual((st, res), (200, {"clients": 1}))
         while b"data:" not in buf:
-            buf += s.recv(4096)
+            chunk = s.recv(4096)
+            self.assertTrue(chunk, "SSE connection closed before data")
+            buf += chunk
         line = [l for l in buf.decode("utf-8").split("\n") if l.startswith("data:")][0]
         self.assertEqual(json.loads(line[5:]), {"cmd": "play", "g": "g1"})
 
@@ -146,6 +150,53 @@ class WebTest(unittest.TestCase):
         with urllib.request.urlopen(r) as resp:
             self.assertEqual(json.loads(resp.read()), {"ok": True, "msg": "hi"})
         self.assertEqual(got, [{"cmd": "fullscreen"}])
+
+    def test_no_reuse_address(self):
+        self.assertIs(self.srv.allow_reuse_address, False)
+
+    def test_play_urls_encoded_for_special_names(self):
+        name = "100% #1"
+        self.req("POST", "/api/event/new", {"name": name})
+        st, res = self.req("POST", "/api/upload?kind=card&id=a1", PNG, {"X-Filename": "c.png"})
+        ev = {"title": "T", "achievements": [{"id": "a1", "name": "甲", "card": res["path"]}],
+              "groups": [{"id": "g1", "name": "隊", "img": "", "anim": "a1", "ach": ["a1"]}]}
+        self.req("POST", "/api/event/save", ev)
+        _, p = self.req("GET", "/api/play/g1")
+        card = p["achievements"][0]["card"]
+        self.assertNotIn("#", card)
+        st, content = self.req("GET", card, raw=True)
+        self.assertEqual((st, content), (200, PNG))
+
+    def test_bad_content_length_is_400(self):
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        self.addCleanup(s.close)
+        s.sendall(b"POST /api/cmd HTTP/1.1\r\nHost: x\r\nContent-Length: abc\r\n\r\n")
+        self.assertTrue(s.recv(4096).startswith(b"HTTP/1.0 400"))
+
+    def test_save_with_wrong_types_returns_json_error(self):
+        self.req("POST", "/api/event/new", {"name": "E"})
+        st, _ = self.req("POST", "/api/event/save", {"achievements": "x"})
+        self.assertEqual(st, 400)
+        self.assertEqual(self.req("GET", "/api/state")[0], 200)
+
+    def test_on_command_exception_is_500(self):
+        def boom(b):
+            raise RuntimeError("x")
+        srv = make_server(self.root, 0, on_command=boom)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        r = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/cmd",
+                                   data=b'{"cmd":"fullscreen"}', method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(r)
+        self.assertEqual(cm.exception.code, 500)
+        cm.exception.close()
+
+    def test_js_content_type(self):
+        (self.root / "kit" / "a.js").write_text("1", encoding="utf-8")
+        with urllib.request.urlopen(self.url("/kit/a.js")) as resp:
+            self.assertTrue(resp.headers["Content-Type"].startswith("text/javascript"))
 
     def test_root_redirect_and_static(self):
         st, body = self.req("GET", "/console/", raw=True)

@@ -6,7 +6,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import events as ev
 from .anims import list_anims
@@ -15,6 +15,17 @@ MAX_UPLOAD = 20 * 1024 * 1024
 STATIC = ("console", "stage", "kit", "anims")
 STAGE_CMDS = {"play", "standby", "mute", "setvol"}
 HOST_CMDS = {"fullscreen", "openStage"}
+CTYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+          ".ogg": "audio/ogg", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+          ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml"}
+
+
+class BadRequest(Exception):
+    pass
+
+
+class AwardServer(ThreadingHTTPServer):
+    allow_reuse_address = False
 
 
 class App:
@@ -95,8 +106,17 @@ class Handler(BaseHTTPRequestHandler):
     def err(self, code, msg=""):
         self.send_json({"ok": False, "error": msg or str(code)}, code)
 
+    def content_length(self) -> int:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise BadRequest("bad content-length")
+        if n < 0:
+            raise BadRequest("bad content-length")
+        return n
+
     def read_body(self) -> bytes:
-        n = int(self.headers.get("Content-Length") or 0)
+        n = self.content_length()
         return self.rfile.read(n) if n > 0 else b""
 
     def read_json(self):
@@ -117,8 +137,8 @@ class Handler(BaseHTTPRequestHandler):
             body = target.read_bytes()
         except (OSError, ValueError):
             return self.err(404)
-        ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+        ctype = CTYPES.get(target.suffix.lower()) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype == "application/json":
             ctype += "; charset=utf-8"
         self.send_bytes(body, ctype)
 
@@ -136,7 +156,23 @@ class Handler(BaseHTTPRequestHandler):
         self.serve_file(self.app.events_dir / name, "/".join(parts[1:]))
 
     # ---- 路由 ----
+    def _guarded(self, fn):
+        try:
+            fn()
+        except BadRequest as e:
+            self.err(400, str(e))
+        except OSError:
+            raise
+        except Exception as e:
+            self.err(500, f"{type(e).__name__}: {e}")
+
     def do_GET(self):
+        self._guarded(self._get)
+
+    def do_POST(self):
+        self._guarded(self._post)
+
+    def _get(self):
         u = urlsplit(self.path)
         path = u.path
         if path == "/":
@@ -164,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_static(parts)
         self.err(404)
 
-    def do_POST(self):
+    def _post(self):
         u = urlsplit(self.path)
         path = u.path
         if path == "/api/upload":
@@ -215,11 +251,15 @@ class Handler(BaseHTTPRequestHandler):
     def api_save(self, body):
         if not self.app.current:
             return self.err(400, "no current event")
-        self.send_json(ev.save_event(self.app.events_dir, self.app.current, body))
+        try:
+            saved = ev.save_event(self.app.events_dir, self.app.current, body)
+        except (AttributeError, TypeError, ValueError):
+            return self.err(400, "invalid event data")
+        self.send_json(saved)
 
     def api_upload(self, q):
         app = self.app
-        n = int(self.headers.get("Content-Length") or 0)
+        n = self.content_length()
         if n > MAX_UPLOAD:
             left = n
             while left > 0:  # 讀掉內容再回應, 避免用戶端寫入中被斷線
@@ -253,7 +293,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(404, "group not found")
 
         def url(rel):
-            return f"/events/{app.current}/{rel}" if rel else None
+            return f"/events/{quote(app.current, safe='')}/{quote(rel, safe='/')}" if rel else None
 
         by_id = {a["id"]: a for a in data["achievements"]}
         allach = [{"name": a["name"], "card": url(a["card"])} for a in data["achievements"]]
@@ -303,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(root_dir, port, on_command=None, events_dir=None, anims_dir=None, settings_path=None):
     root = Path(root_dir)
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = AwardServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     srv.app = App(root, events_dir or root / "events", anims_dir or root / "anims",
                   settings_path or root / "settings.json", on_command)
