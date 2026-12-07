@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>扭蛋機</title>
+<style>
+/* 扭蛋機: 轉把手掉出扭蛋 → 扭蛋打開亮出形象圖與隊名 → 扭蛋機退到左邊, 每個成就掉一顆扭蛋, 打開是成就卡片 */
+.sc.bg-candy{background:radial-gradient(ellipse at 50% 30%,#4a2468,#1a0d2a)}
+.gm{width:14em;height:21em}
+.dome{position:absolute;left:50%;top:0;width:13em;height:13em;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff55,#ffffff12 40%,#ffffff08);border:.25em solid #ffffff66;overflow:hidden}
+.ball{position:absolute;width:3em;height:3em;border-radius:50%;transform:translate(-50%,-50%)}
+.gbody{position:absolute;left:0;right:0;bottom:0;height:9.5em;background:linear-gradient(#ff5d73,#b8263f);border-radius:1em 1em .6em .6em}
+.crank{position:absolute;left:50%;top:1.2em;width:3.4em;height:3.4em;margin-left:-1.7em;border-radius:50%;background:var(--cream);border:.25em solid #7d1a2c}
+.crank::after{content:'';position:absolute;left:50%;top:50%;width:2.4em;height:.6em;background:#7d1a2c;border-radius:99px;transform:translate(-50%,-50%)}
+.outlet{position:absolute;left:50%;bottom:1em;width:5em;height:2.4em;margin-left:-2.5em;background:#2a0f18;border-radius:.6em}
+.cap{width:4em;height:4em}
+.half{position:absolute;left:0;right:0;height:50%}
+.half.t{top:0;border-radius:999px 999px 0 0}
+.half.b{bottom:0;background:#f4eff8;border-radius:0 0 999px 999px;border-top:.12em solid #120d1c}
+.gart{width:26em;height:14.6em;border:.4em solid #fff;border-radius:.6em;overflow:hidden;box-shadow:0 .6em 1.4em #000a}
+.gban{padding:.25em 1.2em;background:var(--gold);color:#2a1a00;font-size:1.5em;font-weight:900;border-radius:99px;white-space:nowrap}
+.sc .ach-card{z-index:5;filter:drop-shadow(0 .15em .35em #000c)}
+</style>
+</head>
+<body>
+<script src="../../kit/award-kit.js"></script>
+<script>
+// 成就扭蛋上半殼色盤: 依解鎖順序循環使用
+const PAL = ['#b6f23c', '#3fd0f0', '#ff4fc8', '#ffd23f', '#a07bff', '#ff8a3d'];
+// 卡片基準寬(em)與排版格子(舞台百分比): 1em = 舞台高 4% = 舞台寬 2.25%, 格子左右含 20%、上下含 35% 間距
+const CW = 4.5, CELL_W = CW * 2.25 * 1.2, CELL_H = CW * 4 * 1.35;
+
+AwardKit.run((s, data, kit) => {
+  const {A, h, C, at, cue, POP} = kit, ach = data.achievements, n = ach.length;
+  s.classList.add('bg-candy');
+  cue(0, 'start');
+  const cols = ['#ff5d73', '#3fc1c9', '#ffd166', '#b79cff', '#b6f23c'];
+
+  // 扭蛋機: 轉把手、搖晃
+  const gm = at(h(s, 'c gm'), 50, 50), dome = h(gm, 'dome');
+  [[18, 58], [48, 62], [72, 50], [30, 30], [60, 26], [40, 80], [78, 76]].forEach(([x, y], k) => { at(h(dome, 'ball'), x, y).style.background = cols[k % 5]; });
+  const body = h(gm, 'gbody'), cr = h(body, 'crank');
+  h(body, 'outlet');
+  A(cr, [{transform: 'rotate(0deg)'}, {transform: 'rotate(720deg)'}], {delay: 300, duration: 1000, fill: 'none'});
+  cue(300, 'gacha_crank');
+  A(gm, [{transform: C('rotate(0deg)')}, {transform: C('rotate(-2deg)')}, {transform: C('rotate(2deg)')}, {transform: C('rotate(0deg)')}], {delay: 300, duration: 250, iterations: 4, fill: 'none', easing: 'linear'});
+  cue(400, 'gacha_shake', {vol: .6});
+
+  // 隊伍扭蛋: 掉出、放大、打開
+  const bc = at(h(s, 'c cap'), 50, 86), bt = h(bc, 'half t'), bb = h(bc, 'half b');
+  bt.style.background = '#ff5d73';
+  A(bc, [{opacity: 0, left: '50%', top: '86%', transform: C('scale(1)')}, {opacity: 1, left: '50%', top: '86%', transform: C('scale(1)'), offset: .3}, {opacity: 1, left: '50%', top: '45%', transform: C('scale(2.2)')}], {delay: 1400, duration: 1100});
+  cue(1500, 'gacha_drop');
+  A(bt, [{transform: 'none', opacity: 1}, {transform: 'translateY(-120%) rotate(-25deg)', opacity: 0}], {delay: 2600, duration: 500});
+  A(bb, [{transform: 'none', opacity: 1}, {transform: 'translateY(90%)', opacity: 0}], {delay: 2600, duration: 500});
+  cue(2600, 'gacha_pop');
+
+  // 形象圖與隊名
+  const ga = at(h(s, 'c gart'), 50, 45);
+  kit.art(ga);
+  A(ga, [{transform: C('scale(0)')}, {transform: C('scale(1)')}], {delay: 2700, duration: 600, easing: POP});
+  const gb = at(h(s, 'c gban', data.team || ''), 50, 84);
+  kit.fitW(gb, s.clientWidth * .8);
+  A(gb, [{transform: C('scale(0)')}, {transform: C('scale(1)')}], {delay: 3100, duration: 500, easing: POP});
+  cue(3100, 'name');
+  A(ga, [{transform: C('scale(1)')}, {transform: C('scale(0)')}], {delay: 4500, duration: 400, fill: 'forwards', easing: 'ease-in'});
+  A(gb, [{transform: C('scale(1)')}, {transform: C('scale(0)')}], {delay: 4500, duration: 300, fill: 'forwards', easing: 'ease-in'});
+
+  // 再轉一次, 扭蛋機退到左邊
+  A(gm, [{transform: C('rotate(0deg)')}, {transform: C('rotate(-4deg) translateX(-.3em)')}, {transform: C('rotate(4deg) translateX(.3em)')}, {transform: C('rotate(0deg)')}], {delay: 4900, duration: 160, iterations: 6, fill: 'none', easing: 'linear'});
+  A(cr, [{transform: 'rotate(0deg)'}, {transform: 'rotate(1080deg)'}], {delay: 4900, duration: 1000, fill: 'none'});
+  cue(4900, 'gacha_shake');
+  cue(4900, 'gacha_crank', {rate: 1.3});
+  A(gm, [{left: '50%', transform: C('scale(1)')}, {left: '14%', transform: C('scale(.55)')}], {delay: 6000, duration: 500, fill: 'forwards'});
+
+  // 每個成就掉一顆扭蛋, 打開是成就卡片
+  const L = kit.layout(n, [27, 9, 98, 95], CELL_W, CELL_H, 5, 1.6), sp = kit.stp(700, n);
+  ach.forEach((a, i) => {
+    const [x, y] = L.p[i], d = 6600 + i * sp, cp = at(h(s, 'c cap'), x, y), t = h(cp, 'half t'), b = h(cp, 'half b');
+    t.style.background = PAL[i % PAL.length];
+    cp.style.transform = C(`scale(${L.sc})`);
+    A(cp, [{top: '-15%', easing: 'cubic-bezier(.55,0,1,.45)'}, {top: y + '%', offset: .55, easing: 'ease-out'}, {top: (y - 6) + '%', offset: .75, easing: 'ease-in'}, {top: y + '%'}], {delay: d, duration: 800, easing: 'linear'});
+    cue(d + 440, 'gacha_drop', {vol: .7});
+    A(t, [{transform: 'none', opacity: 1}, {transform: 'translateY(-110%) rotate(-25deg)', opacity: 0}], {delay: d + 900, duration: 450});
+    A(b, [{transform: 'none', opacity: 1}, {transform: 'translateY(80%)', opacity: 0}], {delay: d + 900, duration: 450});
+    cue(d + 900, 'gacha_pop');
+    const c = at(kit.card(s, a), x, y);
+    c.classList.add('c');
+    c.style.width = CW + 'em';
+    A(c, [{opacity: 0, transform: C(`scale(${.3 * L.sc})`)}, {opacity: 1, transform: C(`scale(${L.sc})`)}], {delay: d + 950, duration: 450, easing: POP});
+    cue(d + 950, 'unlock', {rate: 2 ** (Math.min(i, 9) / 12)});
+  });
+  kit.ended(6600 + n * sp + 1000);
+});
+</script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import threading
 import unittest
@@ -8,7 +9,7 @@ from tests.chrome import Headless
 
 REPO = Path(__file__).resolve().parent.parent
 
-ANIMS = ["slot"]
+ANIMS = ["slot", "cards", "fireworks", "gacha"]
 COUNTS = [0, 1, 3, 10, 15]
 
 
@@ -38,6 +39,20 @@ class AnimsTest(unittest.TestCase):
                 d = REPO / "anims" / anim
                 self.assertTrue((d / "index.html").is_file())
                 self.assertTrue((d / "anim.json").is_file())
+
+    def test_anim_audio(self):
+        """sound.json 引用的檔案都存在; anim.json 的 music 在這套的 sound.json 裡。"""
+        for anim in ANIMS:
+            with self.subTest(anim=anim):
+                d = REPO / "anims" / anim
+                meta = json.loads((d / "anim.json").read_text(encoding="utf-8"))
+                snd = json.loads((d / "audio" / "sound.json").read_text(encoding="utf-8"))
+                for kind in ("music", "sfx"):
+                    for name, v in snd.get(kind, {}).items():
+                        for f in [v["file"], *v.get("variants", [])]:
+                            self.assertTrue((d / "audio" / f).is_file(), f"{anim}: {kind}.{name} 缺檔 {f}")
+                if meta.get("music"):
+                    self.assertIn(meta["music"], snd.get("music", {}))
 
     def test_play_counts(self):
         h = self.h
