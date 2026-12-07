@@ -38,7 +38,7 @@ anims/
 <head><meta charset="utf-8"><title>我的動畫</title>
 <style>
   /* 這套動畫自己的樣式; 共用樣式(舞台、.sc、.c、.ach-card…)由 kit 自動載入 */
-  .bg-mine{background:linear-gradient(#123,#456)}
+  .sc.bg-mine{background:linear-gradient(#123,#456)}
 </style>
 </head>
 <body>
@@ -70,6 +70,7 @@ AwardKit.run((stage, data, kit) => {
 </html>
 ```
 
+- 範例的背景選擇器寫成 `.sc.bg-mine` 而不是 `.bg-mine`: kit 樣式已經替 `.sc` 設了背景, kit 樣式是在動畫自己的樣式之後才載入, 單一 class 權重相同時會被後載入的蓋掉, 寫成 `.sc.bg-mine` 權重較高才贏得過
 - `play(stage, data, kit)` 會在每次播放時被呼叫一次; 重播時 kit 會先清空舞台、取消所有動畫與排程, 再呼叫一次
 - `stage` 是 16:9 舞台裡的場景元素 `.sc`, 字級是 `4cqh`(舞台高度的 4%), **所有尺寸請用 `em` 或 `%`**, 投影解析度改變時才會等比例縮放
 - `play` 必須是同步排好整條時間軸(用 `kit.A`、`kit.cue`、`kit.later`), 最後呼叫 `kit.ended(ms)`
