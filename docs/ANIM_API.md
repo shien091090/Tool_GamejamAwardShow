@@ -98,6 +98,7 @@ AwardKit.run((stage, data, kit) => {
 | 外殼 → 動畫 | `{type:'play', data}` | kit 收到後呼叫 `play(stage, data, kit)` |
 | 外殼 → 動畫 | `{type:'setvol', vol}` | kit 自動處理(0~1.5) |
 | 外殼 → 動畫 | `{type:'mute', on}` | kit 自動處理 |
+| 動畫 → 外殼 | `{type:'key', key, repeat, ctrlKey, metaKey, altKey}` | kit 自動轉送 iframe 內的按鍵, 讓外殼快捷鍵在焦點落入 iframe 時仍有效 |
 | 動畫 → 外殼 | `{type:'ended'}` | `kit.ended(ms)` 到時送出; 外殼接手疊「解鎖 n / 總數」與終場音效 |
 
 訊息全部由 kit 處理, 動畫不需要自己寫 `postMessage`。**終場音效 `finale` 與計數由外殼負責, 動畫不要自己播。**

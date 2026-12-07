@@ -268,6 +268,9 @@ const run = play => {
         else if (m.type === 'mute') audio.mute(m.on);
       });
       await withTimeout(fontReady, 1500);   // 等字型, fitW/layout 才量得到正確寬度
+      // 鍵盤焦點若落在 iframe 內, 把按鍵轉給外殼(外殼的快捷鍵才不會失效)
+      addEventListener('keydown', e => window.parent.postMessage({type: 'key', key: e.key, repeat: e.repeat,
+        ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey}, '*'));
       window.parent.postMessage({type: 'ready'}, '*');
       return;
     }

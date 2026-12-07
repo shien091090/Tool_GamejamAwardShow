@@ -90,6 +90,65 @@ class StageTest(unittest.TestCase):
         h.eval(key % "'Escape'")
         self.assertTrue(h.wait("!document.querySelector('iframe#anim')", 10))
 
+    def test_setvol_survives_standby(self):
+        h = self.h
+        self.open_stage()
+        self.assertEqual(h.eval("window.__stageVol"), 0.5)
+        self.cmd({"cmd": "setvol", "v": 0.3})
+        self.assertTrue(h.wait("window.__stageVol === 0.3", 5))
+        self.cmd({"cmd": "standby"})
+        time.sleep(0.5)
+        self.assertEqual(h.eval("window.__stageVol"), 0.3)
+        h.eval("dispatchEvent(new KeyboardEvent('keydown',{key:'1'}))")
+        self.assertTrue(h.wait("!!document.querySelector('iframe#anim')", 10))
+        self.assertEqual(h.eval("window.__stageVol"), 0.3)
+
+    def test_next_after_groups_changed(self):
+        h = self.h
+        self.open_stage()
+        self.cmd({"cmd": "play", "g": "g2"})
+        self.assertTrue(h.wait("(document.querySelector('.cnt')||{}).textContent === '解鎖 2 / 2'", 10))
+        ev = self.post("/api/event/save", {
+            "title": "測試頒獎典禮", "vol": 0.5,
+            "achievements": [{"id": "a1", "name": "成就一", "card": ""}, {"id": "a2", "name": "成就二", "card": ""}],
+            "groups": [{"id": "g0", "name": "新的一組", "img": "", "anim": "probe", "ach": []},
+                       {"id": "g1", "name": "第一組", "img": "", "anim": "probe", "ach": ["a1"]},
+                       {"id": "g2", "name": "第二組", "img": "", "anim": "probe", "ach": ["a1", "a2"]}]})
+        self.assertEqual(len(ev["groups"]), 3)
+        try:
+            self.cmd({"cmd": "play", "g": "g1"})
+            self.assertTrue(h.wait("(document.querySelector('.cnt')||{}).textContent === '解鎖 1 / 2'", 10))
+            h.eval("dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))")
+            self.assertTrue(h.wait("(document.querySelector('.cnt')||{}).textContent === '解鎖 2 / 2'", 10))
+        finally:
+            self.post("/api/event/save", {
+                "title": "測試頒獎典禮", "vol": 0.5,
+                "achievements": [{"id": "a1", "name": "成就一", "card": ""}, {"id": "a2", "name": "成就二", "card": ""}],
+                "groups": [{"id": "g1", "name": "第一組", "img": "", "anim": "probe", "ach": ["a1"]},
+                           {"id": "g2", "name": "第二組", "img": "", "anim": "probe", "ach": ["a1", "a2"]}]})
+
+    def real_key(self, key):
+        for typ in ("keyDown", "keyUp"):
+            self.h.conn.call("Input.dispatchKeyEvent", {"type": typ, "key": key, "text": key if typ == "keyDown" else ""})
+
+    def test_keyboard_after_iframe_loaded(self):
+        h = self.h
+        self.open_stage()
+        self.cmd({"cmd": "play", "g": "g1"})
+        self.assertTrue(h.wait("(document.querySelector('.cnt')||{}).textContent === '解鎖 1 / 2'", 10))
+        h.eval("document.querySelector('iframe#anim').contentWindow.focus()")  # 模擬焦點跑進 iframe
+        time.sleep(0.3)
+        self.real_key("2")
+        self.assertTrue(h.wait("(document.querySelector('.cnt')||{}).textContent === '解鎖 2 / 2'", 10))
+
+    def test_keydown_ignores_repeat_and_modifiers(self):
+        h = self.h
+        self.open_stage()
+        h.eval("dispatchEvent(new KeyboardEvent('keydown',{key:'1',repeat:true}))")
+        h.eval("dispatchEvent(new KeyboardEvent('keydown',{key:'1',ctrlKey:true}))")
+        time.sleep(0.7)
+        self.assertFalse(h.eval("!!document.querySelector('iframe#anim')"))
+
 
 if __name__ == "__main__":
     unittest.main()
