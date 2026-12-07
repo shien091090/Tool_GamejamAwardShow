@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拉霸機台</title>
+<style>
+/* 拉霸機台: 跑馬燈逐字亮起隊名 → 螢幕亮出形象圖 → 拉桿滾輪, 每列三格停在成就, 成就卡片從滾輪彈到下方 */
+.cab{position:absolute;left:8%;right:8%;top:5%;bottom:5%;border-radius:1em;background:linear-gradient(#ff5d73,#a5203a);box-shadow:inset 0 -.5em 0 #0003}
+.marq{position:absolute;left:5%;right:5%;top:5%;height:17%;border-radius:.5em;background:#2a0f18;display:flex;align-items:center;justify-content:center;gap:.15em;font-size:1.5em;color:var(--gold);font-weight:900;outline:.18em dotted var(--gold);outline-offset:.15em;overflow:hidden;white-space:nowrap}
+.marq>div{flex:none}
+.scr{position:absolute;left:5%;right:5%;top:30%;bottom:7%;background:#0b0812;border-radius:.5em;overflow:hidden;border:.2em solid #2a0f18}
+.reels{position:absolute;inset:4% 3% 46%;display:flex;gap:2%;align-items:center}
+.reel{position:relative;flex:1;height:6em;font-size:.9em;overflow:hidden;background:var(--cream);border-radius:.4em}
+.reel>div{position:absolute;left:0;right:0;top:0}
+.reel::after{content:'';position:absolute;inset:0;background:linear-gradient(var(--cream),transparent 34%,transparent 66%,var(--cream));pointer-events:none}
+.it{height:2em;line-height:2em;padding:0 .3em;text-align:center;color:var(--deep);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it.blank{color:#b3a8c4}
+.lever{position:absolute;left:94%;top:32%;width:.5em;height:8em;background:linear-gradient(90deg,#999,#eee,#999);border-radius:.25em;transform-origin:50% 100%}
+.knob{position:absolute;left:calc(94% + .25em);top:calc(32% - 1em);width:2em;height:2em;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff9aa8,#d1203f);transform:translate(-50%,0)}
+.sc .ach-card{z-index:5;filter:drop-shadow(0 .15em .35em #000c)}
+</style>
+</head>
+<body>
+<script src="../../kit/award-kit.js"></script>
+<script>
+// 成就光暈色盤: 依解鎖順序循環使用
+const PAL = ['#b6f23c', '#3fd0f0', '#ff4fc8', '#ffd23f', '#a07bff', '#ff8a3d'];
+// 卡片基準寬(em)與排版格子(舞台百分比): 1em = 舞台高 4% = 舞台寬 2.25%
+const CW = 5, CELL_W = CW * 2.25 * 1.2, CELL_H = CW * 4 * 1.2;   // 格子含 20% 間距
+
+AwardKit.run((s, data, kit) => {
+  const {A, h, cue} = kit, ach = data.achievements, n = ach.length;
+  cue(0, 'start');
+
+  // 跑馬燈: 隊名逐字亮起
+  const cab = h(s, 'cab'), mq = h(cab, 'marq'), chars = [...(data.team || '')], sl = Math.min(200, 1600 / Math.max(1, chars.length));
+  chars.forEach((c, k) => {
+    A(h(mq, '', c), [{opacity: .15, textShadow: 'none'}, {opacity: 1, textShadow: '0 0 .4em #ffd166'}], {delay: 300 + k * sl, duration: 300});
+    cue(300 + k * sl, 'slot_light', {rate: 1 + Math.min(k, 12) * .04});
+  });
+  if (mq.scrollWidth > mq.clientWidth) { const fs = parseFloat(getComputedStyle(mq).fontSize); mq.style.fontSize = fs * mq.clientWidth / mq.scrollWidth * .94 + 'px'; }
+  A(mq, [{outlineColor: '#ffd166'}, {outlineColor: '#6b4a12'}], {duration: 350, iterations: 400, direction: 'alternate', fill: 'none', easing: 'steps(1)'});
+
+  // 螢幕: 形象圖亮出
+  const scr = h(cab, 'scr'), ar = kit.art(scr);
+  A(ar, [{opacity: 0, transform: 'scale(1.15)'}, {opacity: 1, transform: 'scale(1)'}], {delay: 1600, duration: 900});
+  cue(1700, 'name');
+
+  // 拉桿
+  const lv = h(s, 'lever'), kn = h(s, 'knob');
+  const pull = t => {
+    cue(t, 'slot_lever');
+    A(kn, [{transform: 'translate(-50%,0)'}, {transform: 'translate(-50%,5.6em)', offset: .4}, {transform: 'translate(-50%,0)'}], {delay: t, duration: 700, fill: 'none'});
+    A(lv, [{transform: 'scaleY(1)'}, {transform: 'scaleY(.3)', offset: .4}, {transform: 'scaleY(1)'}], {delay: t, duration: 700, fill: 'none'});
+  };
+  pull(4500); cue(4800, 'slot_spin', {dur: 1000});
+  A(ar, [{transform: 'translateY(-100%)'}, {transform: 'translateY(100%)'}], {delay: 4800, duration: 200, iterations: 5, fill: 'none', easing: 'linear'});
+  kit.out(ar, 5800, 200);
+
+  // 滾輪墊字: 活動的成就列表名稱(不足時重複); 沒有列表時用這組的成就; 都沒有就是 '—'
+  let names = data.allAchievements.map(a => a && a.name).filter(Boolean);
+  if (!names.length) names = ach.map(a => a && a.name).filter(Boolean);
+  if (!names.length) names = ['—'];
+
+  const rs = h(scr, 'reels'); kit.inn(rs, 6000, 300);
+  const reels = [0, 1, 2].map(() => h(rs, 'reel')), prev = [];
+  const L = kit.layout(n, [14, 61, 86, 87.5], CELL_W, CELL_H, 10, 1.3);
+  let R = 6300, k0 = 0;
+  for (let r = 0; r * 3 < n; r++) {
+    if (r) pull(R - 550);
+    cue(R, 'slot_spin', {dur: 1400});
+    const grp = ach.slice(r * 3, r * 3 + 3);
+    reels.forEach((w, k) => {
+      const a = grp[k], st = h(w, ''), nm = [];
+      const pool = a ? names.filter(x => x !== a.name) : names, pl = pool.length ? pool : names;
+      for (let q = 0; q < 12; q++) nm.push(pl[(q * 3 + k + r) % pl.length]);
+      nm.push(a ? a.name : '—');
+      nm.push(pl[(k + r + 5) % pl.length]);
+      nm.forEach(x => h(st, x === '—' ? 'it blank' : 'it', x));
+      if (r) kit.inn(st, R - 1, 1);
+      if (prev[k]) kit.out(prev[k], R - 1, 1);
+      prev[k] = st;
+      const d = 800 + k * 300;
+      A(st, [{transform: 'translateY(0)'}, {transform: `translateY(${-(nm.length - 3) * 2}em)`}], {delay: R, duration: d, easing: 'cubic-bezier(.12,.6,.25,1.04)'});
+      cue(R + d, 'slot_stop');
+      if (!a) return;
+      const kk = k0++, col = PAL[kk % PAL.length];
+      cue(R + d + 40, 'unlock', {rate: 2 ** (Math.min(kk, 9) / 12)});
+      A(w, [{boxShadow: '0 0 0 0 transparent'}, {boxShadow: `0 0 0 .2em ${col},0 0 1em ${col}`, offset: .3}, {boxShadow: '0 0 0 0 transparent'}], {delay: R + d, duration: 800, fill: 'none'});
+      const [x, y] = L.p[r * 3 + k], c = kit.card(s, a);
+      c.classList.add('c');
+      c.style.width = CW + 'em';
+      kit.popIn(c, x, y, R + d + 250, [25 + k * 25, 48], L.sc);
+      cue(R + d + 650, 'coin', {vol: .7});
+    });
+    R += 800 + 600 + 650;
+  }
+  kit.ended(R);
+});
+</script>
+</body>
+</html>
