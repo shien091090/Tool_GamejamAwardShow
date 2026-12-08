@@ -1,0 +1,37 @@
+{
+  "music": {
+    "slot": {
+      "file": "music/slot.ogg",
+      "vol": 0.4,
+      "start": 0
+    }
+  },
+  "sfx": {
+    "slot_light": {
+      "file": "sfx/slot_light.ogg",
+      "vol": 0.46,
+      "offset": 0
+    },
+    "slot_lever": {
+      "file": "sfx/slot_lever.ogg",
+      "vol": 0.7,
+      "offset": 0
+    },
+    "slot_spin": {
+      "file": "sfx/slot_spin.ogg",
+      "vol": 0.45,
+      "offset": 0,
+      "loop": true
+    },
+    "slot_stop": {
+      "file": "sfx/slot_stop.ogg",
+      "vol": 0.7,
+      "offset": 0
+    },
+    "coin": {
+      "file": "sfx/coin.ogg",
+      "vol": 0.64,
+      "offset": 0
+    }
+  }
+}

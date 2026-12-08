@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜空煙火</title>
+<style>
+/* 夜空煙火: 開場煙火 → 霓虹字寫出隊名、拍立得形象圖落下 → 鏡頭上移, 大煙火炸開 → 每個成就一發煙火炸出卡片 */
+.sc.bg-night{background:linear-gradient(#090616,#1c1238 70%,#2b1640)}
+.sky{position:absolute;left:0;right:0;top:-60%;bottom:0}
+.neon{font-size:2.6em;font-weight:900;color:#fff4d6;white-space:nowrap;text-shadow:0 0 .3em #ffd166,0 0 .8em #ff5d73}
+.lead{position:absolute;width:.6em;height:.6em;border-radius:50%;background:#fff;box-shadow:0 0 .8em .3em #ffd166;transform:translate(-50%,-50%);opacity:0}
+.pol{width:18em;height:13em;background:#fff;padding:.5em .5em 1.8em;box-shadow:0 .6em 1.4em #0008}
+.boom{width:60em;height:60em;border-radius:50%;background:radial-gradient(closest-side,#fff,#fff8 40%,transparent);opacity:0;z-index:6}
+.sc .ach-card{z-index:5;filter:drop-shadow(0 0 .5em var(--c))}
+</style>
+</head>
+<body>
+<script src="../../kit/award-kit.js"></script>
+<script>
+// 成就煙火色盤: 依解鎖順序循環使用
+const PAL = ['#b6f23c', '#3fd0f0', '#ff4fc8', '#ffd23f', '#a07bff', '#ff8a3d'];
+// 卡片基準寬(em)與排版格子(舞台百分比): 1em = 舞台高 4% = 舞台寬 2.25%, 格子含 35% 間距
+const CW = 6, CELL_W = CW * 2.25 * 1.35, CELL_H = CW * 4 * 1.35;
+
+AwardKit.run((s, data, kit) => {
+  const {A, h, C, at, cue} = kit, ach = data.achievements, n = ach.length;
+  s.classList.add('bg-night');
+  cue(0, 'start');
+  const sky = h(s, 'sky');
+  kit.stars(sky, 70);
+
+  // 開場兩發煙火
+  kit.burst(s, 20, 22, '#ff5d73', 200);
+  kit.burst(s, 80, 26, '#3fc1c9', 500);
+  cue(200, 'fw_burst');
+  cue(500, 'fw_burst', {vol: .8});
+
+  // 霓虹字寫出隊名, 光點跟著筆尖走
+  const nm = at(h(s, 'c neon', data.team || ''), 50, 20);
+  kit.fitW(nm, s.clientWidth * .86);
+  const wp = nm.offsetWidth / s.clientWidth * 100;
+  A(nm, [{clipPath: 'inset(-1em 100% -1em -1em)'}, {clipPath: 'inset(-1em -1em -1em -1em)'}], {delay: 900, duration: 1200, easing: 'linear'});
+  cue(900, 'sparkle', {dur: 1200});
+  const ld = at(h(s, 'lead'), 50 - wp / 2, 20);
+  A(ld, [{left: (50 - wp / 2) + '%', opacity: 1}, {left: (50 + wp / 2) + '%', opacity: 1, offset: .97}, {left: (50 + wp / 2) + '%', opacity: 0}], {delay: 900, duration: 1200, easing: 'linear', fill: 'forwards'});
+  cue(2100, 'name');
+
+  // 拍立得形象圖落下, 之後飛出畫面
+  const pol = at(h(s, 'c pol'), 50, 62);
+  kit.art(pol);
+  A(pol, [{top: '130%', transform: C('rotate(6deg)')}, {top: '60%', transform: C('rotate(-5deg)'), offset: .7}, {top: '62%', transform: C('rotate(-3deg)')}], {delay: 1700, duration: 1300});
+  A(pol, [{top: '62%', transform: C('rotate(-3deg)')}, {top: '-50%', transform: C('rotate(4deg)')}], {delay: 4500, duration: 800, fill: 'forwards', easing: 'ease-in'});
+  kit.out(nm, 4500, 500);
+  A(sky, [{transform: 'translateY(0)'}, {transform: 'translateY(35%)'}], {delay: 4500, duration: 1700, easing: 'ease-in-out'});
+
+  // 大煙火
+  const r = h(s, 'rocket');
+  r.style.left = '50%'; r.style.background = '#fff';
+  A(r, [{top: '105%', opacity: 1}, {top: '40%', opacity: 1, offset: .95}, {top: '40%', opacity: 0}], {delay: 5200, duration: 700, fill: 'forwards', easing: 'cubic-bezier(.2,.6,.4,1)'});
+  cue(5200, 'fw_launch');
+  A(at(h(s, 'c boom'), 50, 40), [{opacity: 0, transform: C('scale(0)')}, {opacity: 1, transform: C('scale(1)'), offset: .4}, {opacity: 0, transform: C('scale(1.6)')}], {delay: 5900, duration: 700, fill: 'forwards'});
+  cue(5900, 'fw_big');
+
+  // 每個成就一發煙火, 炸出卡片
+  const L = kit.layout(n, [3, 10, 97, 94], CELL_W, CELL_H, 5, 1.3), sp = kit.stp(700, n);
+  ach.forEach((a, i) => {
+    const [x, y] = L.p[i], t = 6700 + i * sp, col = PAL[i % PAL.length];
+    kit.burst(s, x, y, col, t, 20, 5 * L.sc);
+    const c = kit.card(s, a);
+    c.classList.add('c');
+    c.style.width = CW + 'em';
+    c.style.setProperty('--c', col);
+    kit.popIn(c, x, y, t + 150, null, L.sc);
+    cue(t - 350, 'fw_launch', {vol: .45, rate: 1.15});
+    cue(t, 'fw_burst', {vol: .85});
+    cue(t + 150, 'unlock', {rate: 2 ** (Math.min(i, 9) / 12)});
+  });
+  kit.ended(6700 + n * sp + 300);
+});
+</script>
+</body>
+</html>

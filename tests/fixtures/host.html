@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><title>host</title></head>
+<body>
+<iframe id="f" src="probe/index.html" style="width:640px;height:360px;border:0"></iframe>
+<script>
+const f = document.getElementById('f');
+addEventListener('message', e => {
+  if (e.source !== f.contentWindow) return;
+  if (e.data.type === 'ready') f.contentWindow.postMessage({type: 'play', data: {team: '測試隊', teamImg: null,
+    achievements: [], allAchievements: [], total: 0, vol: 0.5, muted: true}}, '*');
+  else if (e.data.type === 'ended') window.__ended = true;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>卡牌對決</title>
+<style>
+/* 卡牌對決: 隊伍牌飛入翻面亮出形象圖與隊名 → 縮到左上角 → 洗牌 → 發出正方形成就牌, 逐張翻開 */
+.sc.bg-felt{background:radial-gradient(ellipse at 50% 40%,#1f6b4f,#0b2a1e)}
+.tcard{width:24em;height:18.5em;perspective:80em}
+.inner{position:absolute;inset:0;transform-style:preserve-3d}
+.face{position:absolute;inset:0;border-radius:.6em;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.back{background:repeating-linear-gradient(45deg,#ff5d73 0 .5em,#df4560 .5em 1em);border:.25em solid #fff;border-radius:.6em}
+.tfront{transform:rotateY(180deg);background:var(--cream);border:.35em solid var(--gold);padding:.5em;display:flex;flex-direction:column;gap:.4em}
+.tart{flex:1;border-radius:.3em;overflow:hidden}
+.tname{font-size:1.5em;font-weight:900;color:var(--deep);text-align:center;white-space:nowrap;align-self:center}
+/* 成就牌: 正方形, 牌面 = 成就卡片圖, 外框用色盤色 */
+.dcard{width:7em;height:7em;perspective:40em}
+.dfront{transform:rotateY(180deg);background:#14101f;border:.2em solid var(--c);padding:.25em;box-shadow:0 0 .8em color-mix(in srgb,var(--c) 45%,transparent)}
+.dfront .ach-card{width:100%}
+</style>
+</head>
+<body>
+<script src="../../kit/award-kit.js"></script>
+<script>
+// 成就牌外框色盤: 依解鎖順序循環使用
+const PAL = ['#b6f23c', '#3fd0f0', '#ff4fc8', '#ffd23f', '#a07bff', '#ff8a3d'];
+// 成就牌寬(em)與排版格子(舞台百分比): 1em = 舞台高 4% = 舞台寬 2.25%, 格子含 20% 間距
+const CW = 7, CELL_W = CW * 2.25 * 1.2, CELL_H = CW * 4 * 1.2;
+
+AwardKit.run((s, data, kit) => {
+  const {A, h, C, at, cue} = kit, ach = data.achievements, n = ach.length;
+  s.classList.add('bg-felt');
+  cue(0, 'start');
+
+  // 隊伍牌: 從下方飛入, 翻面亮出形象圖與隊名
+  const tc = at(h(s, 'c tcard'), 50, 52), ti = h(tc, 'inner');
+  h(ti, 'face back');
+  const tf = h(ti, 'face tfront');
+  kit.art(h(tf, 'tart'));
+  const tn = h(tf, 'tname', data.team || '');
+  kit.fitW(tn, tc.clientWidth * .88);
+  A(tc, [{left: '50%', top: '140%', transform: C('rotate(-20deg) scale(1)')}, {left: '50%', top: '52%', transform: C('rotate(0deg) scale(1)')}], {delay: 200, duration: 800});
+  cue(200, 'card_whoosh');
+  A(ti, [{transform: 'rotateY(0deg)'}, {transform: 'rotateY(180deg)'}], {delay: 1300, duration: 800, easing: 'cubic-bezier(.5,-.3,.3,1.4)'});
+  cue(1350, 'card_flip');
+  cue(1800, 'name');
+
+  // 隊伍牌縮到左上角
+  A(tc, [{left: '50%', top: '52%', transform: C('rotate(0deg) scale(1)')}, {left: '9%', top: '19%', transform: C('rotate(-6deg) scale(.32)')}], {delay: 4500, duration: 600, fill: 'forwards'});
+  cue(4500, 'card_whoosh', {vol: .7});
+
+  // 洗牌
+  for (let k = 0; k < 6; k++) {
+    const d = at(h(s, 'c dcard back'), 50, 58 - k * .6), dir = k % 2 ? 1 : -1;
+    kit.inn(d, 4900, 200);
+    A(d, [{transform: C('')}, {transform: C(`translateX(${dir * 4}em) rotate(${dir * 10}deg)`), offset: .5}, {transform: C('')}], {delay: 5200 + (k % 2) * 90, duration: 450, iterations: 2, fill: 'none'});
+    kit.out(d, 6400, 150);
+  }
+  cue(5200, 'card_shuffle');
+
+  // 發牌 → 逐張翻開
+  const L = kit.layout(n, [3, 33, 97, 95], CELL_W, CELL_H, 7, 1.3), sp = kit.stp(480, n), dl = Math.min(150, 900 / Math.max(1, n));
+  ach.forEach((a, i) => {
+    const [x, y] = L.p[i], c = at(h(s, 'c dcard'), 50, 58), ci = h(c, 'inner');
+    h(ci, 'face back');
+    const f = h(ci, 'face dfront');
+    f.style.setProperty('--c', PAL[i % PAL.length]);
+    kit.card(f, a);
+    A(c, [{left: '50%', top: '58%', opacity: 0, transform: C(`scale(${L.sc}) rotate(0deg)`)},
+          {left: '50%', top: '58%', opacity: 1, transform: C(`scale(${L.sc}) rotate(0deg)`), offset: .05},
+          {left: x + '%', top: y + '%', opacity: 1, transform: C(`scale(${L.sc}) rotate(${((i % 5) - 2) * 2}deg)`)}], {delay: 6450 + i * dl, duration: 600});
+    cue(6450 + i * dl, 'card_deal', {vol: .6});
+    A(ci, [{transform: 'rotateY(0deg)'}, {transform: 'rotateY(180deg)'}], {delay: 7400 + i * sp, duration: 700, easing: 'cubic-bezier(.5,-.3,.3,1.4)'});
+    cue(7400 + i * sp, 'card_flip');
+    cue(7400 + i * sp + 380, 'unlock', {rate: 2 ** (Math.min(i, 9) / 12)});
+  });
+  kit.ended(7400 + n * sp + 300);
+});
+</script>
+</body>
+</html>

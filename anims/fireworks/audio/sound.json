@@ -1,0 +1,31 @@
+{
+  "music": {
+    "fireworks": {
+      "file": "music/fireworks.ogg",
+      "vol": 0.4,
+      "start": 0
+    }
+  },
+  "sfx": {
+    "fw_launch": {
+      "file": "sfx/fw_launch.ogg",
+      "vol": 0.6,
+      "offset": 0
+    },
+    "fw_burst": {
+      "file": "sfx/fw_burst.ogg",
+      "vol": 0.74,
+      "offset": 0
+    },
+    "fw_big": {
+      "file": "sfx/fw_big.ogg",
+      "vol": 0.95,
+      "offset": 0
+    },
+    "sparkle": {
+      "file": "sfx/sparkle.ogg",
+      "vol": 0.99,
+      "offset": 0
+    }
+  }
+}

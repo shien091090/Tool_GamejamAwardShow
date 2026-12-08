@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Game Jam 頒獎控制台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="console.css">
+</head>
+<body>
+<header id="top">
+  <div class="bar">
+    <label class="fld">活動
+      <select id="evSel" data-test="event-select" title="切換要編輯/播放的活動"></select>
+    </label>
+    <button id="btnNew" data-test="new-event">＋ 開新活動</button>
+    <label class="fld grow">標題
+      <input id="title" data-test="title" maxlength="80" placeholder="投影待機畫面顯示的標題">
+    </label>
+    <span id="saveState" class="dim"></span>
+  </div>
+  <form id="newForm" class="bar newform" hidden autocomplete="off">
+    <label class="fld">新活動名稱 <input id="newName" data-test="new-name" maxlength="60" placeholder="例: 第三屆"></label>
+    <label class="chk"><input type="checkbox" id="newCopy"> 從目前活動複製(組別、成就、圖片都帶過去)</label>
+    <button type="submit" class="primary" data-test="new-ok">建立</button>
+    <button type="button" id="newCancel">取消</button>
+    <span id="newErr" class="errtxt"></span>
+  </form>
+  <nav class="tabs">
+    <button id="tabGroups" data-test="tab-groups" class="on">組別</button>
+    <button id="tabAch" data-test="tab-ach">成就列表</button>
+  </nav>
+</header>
+
+<main id="main">
+  <section id="paneGroups">
+    <div id="groups" class="groups"></div>
+  </section>
+  <section id="paneAch" hidden>
+    <div class="achtop">
+      <button id="btnAddAch" class="add" data-test="add-ach">＋ 新增成就</button>
+      <span class="dim">卡片圖請用<b>正方形</b>圖片, 建議 <b>512×512</b> 以上(png / jpg / webp / gif); 整張圖就是投影上的成就卡, 系統不會另外加字或框。</span>
+    </div>
+    <div id="achs" class="achs"></div>
+  </section>
+  <section id="paneEmpty" class="empty" hidden>
+    <p>還沒有任何活動。</p>
+    <p class="dim">有活動時請從上方下拉選單選一個, 或按「＋ 開新活動」建立, 之後組別、成就、圖片都在這裡設定, 會自動存檔。</p>
+  </section>
+</main>
+
+<footer id="foot">
+  <button id="btnStandby" data-test="standby">■ 待機</button>
+  <button id="btnReplay" data-test="replay">↻ 重播</button>
+  <button id="btnMute" data-test="mute">🔇 靜音</button>
+  <label class="vol">音量 <input type="range" id="vol" data-test="vol" min="0" max="1.5" step="0.05" value="0.8"> <span id="volTxt">80%</span></label>
+  <button id="btnFull" data-test="fullscreen">⛶ 切換全螢幕</button>
+  <button id="btnStage" data-test="open-stage">開啟投影網頁</button>
+  <div id="status" data-test="status"><span id="conn"></span><span id="msg"></span></div>
+</footer>
+<script src="console.js"></script>
+</body>
+</html>

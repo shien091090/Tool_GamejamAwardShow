@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>頒獎投影</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/kit/award-kit.css">
+<style>
+/* 投影外殼: 16:9 舞台(樣式由 kit 提供), 待機畫面 + 動畫 iframe + 計數 */
+.sb{background:radial-gradient(ellipse at 50% 120%,#3b1d5c,#0d0a16 65%)}
+.sbt{position:absolute;left:6%;right:6%;top:30%;text-align:center;font-size:2.6em;font-weight:900;line-height:1.15;text-wrap:balance;text-shadow:0 0 .6em #ff5d7366}
+.sbs{position:absolute;left:0;right:0;top:56%;text-align:center;color:var(--mute);font-size:1em;font-weight:400;letter-spacing:.2em}
+.sbi{position:absolute;left:4%;right:4%;top:68%;display:flex;flex-wrap:wrap;justify-content:center;gap:.9em}
+.sbi .ach-card{width:2.6em}
+#anim{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0d0a16}
+#off{position:fixed;left:12px;bottom:10px;font:12px sans-serif;color:#777;display:none;z-index:50}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"></div></div>
+<div id="off">控制台未連線</div>
+<script src="/kit/award-kit.js"></script>
+<script>
+{
+const stage = document.getElementById('stage'), off = document.getElementById('off');
+const audio = AwardKit.audio;
+let event = null, current = null, curG = -1, vol = .8, muted = false, ifr = null, playSeq = 0, volInit = false;
+Object.defineProperty(window, '__stageVol', {get: () => vol});   // 測試用唯讀
+
+const el = (p, cls, txt) => { const e = document.createElement('div'); if (cls) e.className = cls; if (txt != null) e.textContent = txt; p.appendChild(e); return e; };
+const url = rel => rel ? `/events/${encodeURIComponent(current)}/${rel.split('/').map(encodeURIComponent).join('/')}` : null;
+const groups = () => (event && event.groups) || [];
+
+const loadState = async () => {
+  try {
+    const r = await fetch('/api/state', {cache: 'no-store'});
+    if (!r.ok) return;
+    const s = await r.json();
+    event = s.event; current = s.current;
+    // 活動存檔音量只在第一次載入套用, 之後的 setvol 即時調整不能被覆蓋
+    if (!volInit && event && typeof event.vol === 'number') { volInit = true; vol = event.vol; audio.setVol(vol); }
+  } catch (e) { /* 伺服器暫時連不上: 沿用舊資料 */ }
+};
+
+const clear = () => {
+  playSeq++;
+  if (ifr) { ifr.remove(); ifr = null; }
+  stage.getAnimations({subtree: true}).forEach(a => a.cancel());
+  stage.innerHTML = '';
+};
+
+const standby = async () => {
+  clear();
+  curG = -1;
+  audio.stopAll();
+  const seq = playSeq;
+  await loadState();
+  if (seq !== playSeq) return;   // 載入期間又有新指令
+  const s = el(stage, 'sc sb');
+  const stars = AwardKit._kit.stars; stars(s, 90);
+  const t = el(s, 'sbt', (event && event.title) || 'Game Jam 頒獎典禮');
+  t.animate([{opacity: 0, transform: 'translateY(.6em)'}, {opacity: 1, transform: 'none'}], {duration: 1200, fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)'});
+  el(s, 'sbs', '成就頒獎即將開始');
+  const row = el(s, 'sbi');
+  ((event && event.achievements) || []).forEach((a, i) => {
+    const c = AwardKit._kit.card(row, {name: a.name, card: url(a.card)});
+    c.animate([{transform: 'translateY(0)', opacity: .55}, {transform: 'translateY(-.4em)', opacity: 1}, {transform: 'translateY(0)', opacity: .55}],
+      {duration: 2400, delay: i * 180, iterations: Infinity, easing: 'ease-in-out'});
+  });
+  audio.music('standby');
+};
+
+const post = m => { if (ifr && ifr.contentWindow) ifr.contentWindow.postMessage(m, '*'); };
+
+const play = async gid => {
+  const seq = ++playSeq;
+  let data;
+  await loadState();   // 活動可能在上次待機後改過, 組別順序要用最新的
+  if (seq !== playSeq) return;
+  try {
+    const r = await fetch('/api/play/' + encodeURIComponent(gid), {cache: 'no-store'});
+    if (!r.ok) return;
+    data = await r.json();
+  } catch (e) { return; }
+  if (seq !== playSeq) return;   // 期間又有新指令
+  clear();
+  playSeq = seq;
+  curG = groups().findIndex(g => g.id === gid);
+  audio.stopAll();               // 動畫自己放音樂
+  if (!data.anim) return;
+  const f = document.createElement('iframe');
+  f.id = 'anim';
+  f.src = `/anims/${encodeURIComponent(data.anim)}/index.html`;
+  ifr = f;
+  stage.appendChild(f);
+  f.addEventListener('load', () => window.focus());   // 鍵盤要留在外殼, 不能被 iframe 吃走
+  const n = data.achievements.length;
+  const onMsg = e => {
+    if (ifr !== f || e.source !== f.contentWindow) return;
+    const m = e.data || {};
+    if (m.type === 'key') onKey(m);
+    else if (m.type === 'ready') post({type: 'play', data: Object.assign({}, data, {vol, muted})});
+    else if (m.type === 'ended') {
+      const c = el(stage, 'cnt', `解鎖 ${n} / ${data.total}`);
+      c.animate([{opacity: 0}, {opacity: 1}], {duration: 500, delay: 200, fill: 'both'});
+      audio.cue(200, 'finale');
+    }
+  };
+  addEventListener('message', onMsg);
+  stageListeners.push([f, onMsg]);
+};
+// iframe 被移除後解除對應的 message 監聽
+const stageListeners = [];
+new MutationObserver(() => {
+  for (let i = stageListeners.length - 1; i >= 0; i--) {
+    const [f, fn] = stageListeners[i];
+    if (!f.isConnected) { removeEventListener('message', fn); stageListeners.splice(i, 1); }
+  }
+}).observe(stage, {childList: true});
+
+const playIdx = async i => {
+  await loadState();
+  const g = groups()[i];
+  if (g) play(g.id);
+};
+const setMute = on => { muted = on == null ? !muted : !!on; audio.mute(muted); post({type: 'mute', on: muted}); };
+const setVol = v => { const x = parseFloat(v); if (!isFinite(x)) return; vol = Math.max(0, Math.min(1.5, x)); audio.setVol(vol); post({type: 'setvol', vol}); };
+
+const command = m => {
+  if (m.cmd === 'play') { if (m.g != null) play(m.g); }
+  else if (m.cmd === 'standby') standby();
+  else if (m.cmd === 'refresh') { if (!ifr) standby(); }   // 切換活動後, 待機中就重畫; 播放中不打斷
+  else if (m.cmd === 'mute') setMute(m.on);
+  else if (m.cmd === 'setvol') setVol(m.v);
+};
+
+const es = new EventSource('/api/sse?role=stage');
+es.onmessage = e => { try { command(JSON.parse(e.data)); } catch (err) { console.warn('指令格式錯誤', err); } };
+es.onerror = () => { off.style.display = 'block'; };
+es.onopen = () => { off.style.display = 'none'; };
+
+const onKey = e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (typeof k !== 'string') return;
+  if (k.length === 1 && k >= '1' && k <= '9') playIdx(+k - 1);
+  else if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { if (e.preventDefault) e.preventDefault(); playIdx(curG + 1); }
+  else if (k === 'r' || k === 'R') playIdx(Math.max(curG, 0));
+  else if (k === 'Escape' || k === 's' || k === 'S') standby();
+  else if (k === 'm' || k === 'M') setMute();
+  else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); }
+};
+addEventListener('keydown', onKey);
+
+audio.init(['/kit/audio/sound.json']);
+standby();
+}
+</script>
+</body>
+</html>

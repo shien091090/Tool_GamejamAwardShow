@@ -1,0 +1,31 @@
+{
+  "music": {
+    "cards": {
+      "file": "music/cards.ogg",
+      "vol": 0.51,
+      "start": 0
+    }
+  },
+  "sfx": {
+    "card_whoosh": {
+      "file": "sfx/card_whoosh.ogg",
+      "vol": 0.6,
+      "offset": 0
+    },
+    "card_flip": {
+      "file": "sfx/card_flip.ogg",
+      "vol": 1.0,
+      "offset": 0
+    },
+    "card_shuffle": {
+      "file": "sfx/card_shuffle.ogg",
+      "vol": 0.77,
+      "offset": 0
+    },
+    "card_deal": {
+      "file": "sfx/card_deal.ogg",
+      "vol": 0.58,
+      "offset": 0
+    }
+  }
+}

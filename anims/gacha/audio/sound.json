@@ -1,0 +1,31 @@
+{
+  "music": {
+    "gacha": {
+      "file": "music/gacha.ogg",
+      "vol": 0.4,
+      "start": 0
+    }
+  },
+  "sfx": {
+    "gacha_crank": {
+      "file": "sfx/gacha_crank.ogg",
+      "vol": 1.0,
+      "offset": 0
+    },
+    "gacha_drop": {
+      "file": "sfx/gacha_drop.ogg",
+      "vol": 1.0,
+      "offset": 0
+    },
+    "gacha_pop": {
+      "file": "sfx/gacha_pop.ogg",
+      "vol": 0.81,
+      "offset": 0
+    },
+    "gacha_shake": {
+      "file": "sfx/gacha_shake.ogg",
+      "vol": 1.0,
+      "offset": 0
+    }
+  }
+}
