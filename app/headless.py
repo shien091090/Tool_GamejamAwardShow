@@ -10,6 +10,50 @@ import time
 from .browser import CHROME, WSConn, devtools_json
 
 
+_job = None
+
+
+def _kill_children_on_exit():
+    """把目前程序放進「關閉即結束」的 Windows Job, 之後開的 Chrome 都會跟著進去。
+    程序不管怎麼結束(正常、例外、被強制終止), 系統關掉 Job 時就會一併結束這些 Chrome。"""
+    global _job
+    if _job is not None or os.name != "nt":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class IO_COUNTERS(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ulonglong) for n in (
+            "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+            "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+    class BASIC_LIMIT(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class EXTENDED_LIMIT(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", BASIC_LIMIT), ("IoInfo", IO_COUNTERS),
+                    ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job = k32.CreateJobObjectW(None, None)
+    if not job:
+        return
+    info = EXTENDED_LIMIT()
+    info.BasicLimitInformation.LimitFlags = 0x2000 | 0x800  # KILL_ON_JOB_CLOSE | BREAKAWAY_OK(Chrome 沙箱需要)
+    if (k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+            and k32.AssignProcessToJobObject(job, k32.GetCurrentProcess())):
+        _job = job  # 刻意不關: handle 隨程序結束由系統關閉, 才會觸發清理
+
+
 def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -26,9 +70,10 @@ class Headless:
     def __enter__(self):
         self.profile = tempfile.mkdtemp(prefix="gamejam-headless-")
         self.port = _free_port()
+        _kill_children_on_exit()
         self.proc = subprocess.Popen(
             [str(CHROME), "--headless=new", f"--remote-debugging-port={self.port}", f"--user-data-dir={self.profile}",
-             "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--disable-gpu", "about:blank"],
+             "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--no-first-run", "--disable-gpu", "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         deadline = time.time() + 15
         while time.time() < deadline:
